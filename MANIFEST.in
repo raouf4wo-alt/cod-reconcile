@@ -1,0 +1,3 @@
+include LICENSE README.md CONTRIBUTING.md ROADMAP.md
+include cod_reconcile.py test_*.py sample_*.csv
+recursive-include examples *.csv *.py

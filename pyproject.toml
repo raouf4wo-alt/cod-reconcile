@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cod-reconcile"
+version = "0.2.0"
+description = "Exact local reconciliation of COD orders and courier settlements"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "raouf4wo-alt"}]
+keywords = ["csv", "cash-on-delivery", "reconciliation", "ecommerce"]
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent"]
+
+[project.urls]
+Repository = "https://github.com/raouf4wo-alt/cod-reconcile"
+Issues = "https://github.com/raouf4wo-alt/cod-reconcile/issues"
+
+[project.scripts]
+cod-reconcile = "cod_reconcile.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cod_reconcile*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
