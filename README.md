@@ -79,6 +79,24 @@ context. Parsing completes before outputs are written. Each output is replaced
 atomically, but CSV + JSON are not a multi-file transaction. Output paths cannot
 alias inputs or each other. Do not edit inputs concurrently during a run.
 
+## Spreadsheet presentation
+
+The default CSV preserves exact IDs for programmatic joins. To create a separate
+file for spreadsheet viewing, use `--spreadsheet-text-ids`:
+
+```sh
+cod-reconcile sample_orders.csv sample_settlements.csv -o spreadsheet-report.csv --spreadsheet-text-ids
+```
+
+This mode prefixes **every order ID with a real tab character** and quotes all
+CSV fields. It follows the Excel-oriented tab-prefix approach described by
+[OWASP](https://community.owasp.org/attacks/CSV_Injection), including IDs that
+could otherwise be interpreted as formulas. Amounts, statuses, the JSON summary
+and in-memory IDs are unchanged. Retain a canonical export for machine imports:
+the added tab is part of the presentation file's data. Spreadsheet applications
+and CSV re-saving behavior vary; this is not a universal sanitization guarantee.
+Tests validate CSV serialization, not behavior inside Excel or LibreOffice.
+
 ## Python API
 
 ```python

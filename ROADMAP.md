@@ -1,5 +1,10 @@
 # Roadmap
 
+## Unreleased
+
+- Opt-in spreadsheet text-ID presentation, with canonical IDs and JSON financial
+  summaries preserved. Application-specific rendering remains outside unit tests.
+
 ## Implemented in 0.2.0
 
 - Independent CSV ID/amount mappings, delimiters, encodings and decimal separator.
