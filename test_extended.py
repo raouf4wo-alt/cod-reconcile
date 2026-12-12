@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 import unittest
-from decimal import Decimal, localcontext
+from decimal import ROUND_DOWN, Decimal, Inexact, Rounded, Subnormal, localcontext
 from pathlib import Path
 
 from cod_reconcile import main, read_amounts, read_export, reconcile, summarize
@@ -107,6 +107,39 @@ class ExtendedTests(unittest.TestCase):
             rows = reconcile({"a": Decimal("1234567.14")}, values)
             self.assertEqual(rows[0]["difference"], Decimal("-.01"))
             self.assertEqual(summarize(rows)["received_total"], "1234567.13")
+
+    def test_arithmetic_isolates_caller_exponents_traps_and_flags(self):
+        path = self.write("order_id,x\na,12345.000000\n")
+        with localcontext() as caller:
+            caller.prec, caller.Emin, caller.Emax = 2, -2, 2
+            caller.rounding = ROUND_DOWN
+            caller.traps[Inexact] = caller.traps[Rounded] = caller.traps[Subnormal] = True
+            caller.flags[Inexact] = True
+            before = (
+                caller.prec,
+                caller.Emin,
+                caller.Emax,
+                caller.rounding,
+                dict(caller.traps),
+                dict(caller.flags),
+            )
+            paid = read_amounts(path, "x")
+            rows = reconcile({"a": Decimal("12345.000001")}, paid)
+            report = summarize(rows)
+            self.assertEqual(rows[0]["difference"], Decimal("-0.000001"))
+            self.assertEqual(report["shortage_total"], "0.000001")
+            self.assertEqual(report["expected_total"], "12345.000001")
+            self.assertEqual(
+                before,
+                (
+                    caller.prec,
+                    caller.Emin,
+                    caller.Emax,
+                    caller.rounding,
+                    dict(caller.traps),
+                    dict(caller.flags),
+                ),
+            )
 
     def test_aggregation_can_exceed_transaction_precision(self):
         maximum = "9" * 28

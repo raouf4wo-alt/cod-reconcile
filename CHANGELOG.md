@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 preview
+
+- Isolate financial arithmetic from caller Decimal exponent limits and traps,
+  preserving the caller's settings and flags.
+
+- Validate optional payment IDs before settlement aggregation. Reject duplicate
+  or conflicting transaction identities by default; allow explicitly ignoring
+  financially identical repeats and include record counts in JSON summaries.
 
 - Add an opt-in spreadsheet presentation mode that quotes CSV cells and prefixes
   IDs with tabs, without altering canonical exports or financial summaries.

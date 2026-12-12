@@ -22,9 +22,10 @@ cod-reconcile sample_orders.csv sample_settlements.csv -o report.csv --summary s
 The default input columns are `order_id,expected_amount` for orders and
 `order_id,received_amount` for settlements. IDs remain strings (including leading
 zeros), with surrounding whitespace stripped. Orders must be unique. Repeated
-settlement IDs are **summed by default** in the CLI; use `--strict-settlements`
-to reject them. Re-exported transactions can otherwise double-count payments:
-deduplicate the transaction export before reconciliation.
+order IDs in the settlement file are **summed by default** in the CLI; use
+`--strict-settlements` to reject them. Without transaction IDs, every valid
+settlement row is included. Use the explicit transaction checks below when an
+export can contain repeated payments.
 
 ## Map courier columns
 
@@ -39,6 +40,37 @@ Expected summary: 4 IDs, 3 discrepancies, expected total 230.00, received total
 195.00, shortage 55.00, overpayment 20.00 and net difference -35.00.
 No automatic delimiter or number-locale guessing is performed. Input defaults
 to UTF-8 with optional BOM; `--encoding` overrides it. Output is UTF-8 CSV.
+
+## Check transaction identities
+
+Map a column containing an ID unique to each payment with
+`--settlement-transaction-column transaction_id`. Reusing any transaction ID is
+an error by default, even if the repeated row has the same amount. Separate
+payments for one order still aggregate normally when their transaction IDs
+differ. Use payment IDs, not a bank batch ID shared between several orders.
+
+If the source is known to repeat the same payments across export batches,
+`--duplicate-transactions ignore-identical` explicitly includes only the first
+occurrence of each transaction ID. A repeated ID must refer to the same trimmed
+order ID, numerically exact amount and declared currency; otherwise the run
+fails. Other source columns are not part of that financial identity check.
+Transaction IDs remain case-sensitive strings and must be present on every
+record. Their mapped column must differ from the order, amount and currency
+columns. No duplicate rows are ignored unless this option and a transaction
+column are supplied.
+
+```sh
+cod-reconcile examples/orders_transactions.csv examples/settlements_transactions.csv -o report.csv --summary summary.json --settlement-transaction-column transaction_id --duplicate-transactions ignore-identical
+```
+
+This synthetic example has four input settlement records: three included and
+one duplicate ignored. Both orders match, with expected/received totals 175.00.
+The JSON `settlement_records` object reports `input`, `included`,
+`ignored_duplicates`, `transaction_column` and `duplicate_policy`. Counts refer
+to parsed data records, excluding headers and blank CSV lines. Without a
+transaction mapping the policy is `null` and all valid settlement rows count.
+`--strict-settlements` checks order uniqueness after any explicit transaction
+de-duplication, so it continues to reject multiple distinct payments per order.
 
 ## Reports and financial definitions
 
@@ -113,14 +145,21 @@ print(report["shortage_total"])
 `read_amounts` keeps its original strict-uniqueness default; opt in to aggregation
 explicitly in library calls. `reconcile` accepts mappings of string IDs to
 non-negative `Decimal` values and returns sorted dictionaries. Arithmetic uses
-an internal 128-digit context, independent of the caller's decimal precision.
-Memory usage is proportional to unique IDs; this is not an external-sort engine.
+an internal 128-digit context with fixed exponent bounds and traps. Caller
+Decimal settings and signal flags are preserved, including on return from the API.
+Memory usage is proportional to unique order IDs and, when transaction checking
+is enabled, unique payment IDs; this is not an external-sort engine.
 
 `read_export(path, amount_column, **options)` returns an `AmountExport` with
 `.amounts` and `.currency` when metadata is needed. It accepts all `read_amounts`
 options plus `currency_column` (default `currency`) and `currency` (expected code
 or label for a file with no currency column). Direct `reconcile` calls accept
 plain mappings and rely on the caller to enforce a shared currency.
+
+For transaction checking, `read_export` and `read_amounts` also accept
+`transaction_column` and `duplicate_transactions` (`error` or `ignore-identical`).
+`AmountExport.input_rows`, `.included_rows` and `.ignored_duplicate_transactions`
+expose record counts. `read_amounts` still returns only the amount dictionary.
 
 Aggregated/library totals allow up to 58 integer digits and six fractional
 digits; CSV transaction amounts retain the 28-integer-digit bound. Values with
@@ -139,7 +178,7 @@ Install the companion packages from their verified source commits, then run a
 reproducible synthetic integration benchmark:
 
 ```sh
-python -m pip install . "git+https://github.com/raouf4wo-alt/cod-data-validator.git@e200cdab8b4565ea1bb2bc51ec11e23e79a0059d" "git+https://github.com/raouf4wo-alt/csv-anonymizer.git@b01a3242457f217a87db4f163572871cef6bce04" "git+https://github.com/raouf4wo-alt/cod-analytics.git@8da492df5f22558c942377d0eeff601894cd2d5b" "git+https://github.com/raouf4wo-alt/courier-adapters.git@7c82b1c1c5a3a4bb13cdf384cb179f1ef3025479"
+python -m pip install . "git+https://github.com/raouf4wo-alt/cod-data-validator.git@70b303dfbac70e2185772d101017e93eb2886de6" "git+https://github.com/raouf4wo-alt/csv-anonymizer.git@3f95fee6759879ff5a7316ec163fe444547331b7" "git+https://github.com/raouf4wo-alt/cod-analytics.git@8ac49cbfa358bc5fcf1fbda424d7d0a378994669" "git+https://github.com/raouf4wo-alt/courier-adapters.git@111715523b6e53c832b9e1240afd9d478810c872"
 python examples/benchmark_ecosystem.py --rows 100000 --work-dir scratch-integration --report benchmark.json
 ```
 

@@ -1,6 +1,8 @@
 # Roadmap
 
-## Unreleased
+## 0.3.0 preview
+
+- Explicit payment-ID validation and audited duplicate handling before aggregation.
 
 - Opt-in spreadsheet text-ID presentation, with canonical IDs and JSON financial
   summaries preserved. Application-specific rendering remains outside unit tests.

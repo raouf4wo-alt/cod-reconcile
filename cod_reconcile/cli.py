@@ -22,6 +22,13 @@ def main(argv=None):
     parser.add_argument("--settlement-amount-column", default="received_amount")
     parser.add_argument("--order-currency-column", default="currency")
     parser.add_argument("--settlement-currency-column", default="currency")
+    parser.add_argument("--settlement-transaction-column", help="Column holding unique payment IDs")
+    parser.add_argument(
+        "--duplicate-transactions",
+        choices=["error", "ignore-identical"],
+        default="error",
+        help="Repeated transaction ID policy; ignored records are counted in JSON",
+    )
     parser.add_argument(
         "--currency", help="Expected currency; labels files with no currency column"
     )
@@ -31,7 +38,7 @@ def main(argv=None):
     parser.add_argument("--encoding", default="utf-8-sig")
     parser.add_argument("--tolerance", default="0", help="Non-negative dot-decimal match tolerance")
     parser.add_argument(
-        "--strict-settlements", action="store_true", help="Reject repeated settlement IDs"
+        "--strict-settlements", action="store_true", help="Reject repeated settlement order IDs"
     )
     parser.add_argument("--fail-on-discrepancy", action="store_true")
     parser.add_argument(
@@ -63,6 +70,8 @@ def main(argv=None):
             aggregate=not args.strict_settlements,
             delimiter=args.settlements_delimiter,
             currency_column=args.settlement_currency_column,
+            transaction_column=args.settlement_transaction_column,
+            duplicate_transactions=args.duplicate_transactions,
             **options,
         )
         if orders.currency and settlements.currency and orders.currency != settlements.currency:
@@ -70,6 +79,15 @@ def main(argv=None):
         rows = reconcile(orders.amounts, settlements.amounts, tolerance=amount(args.tolerance))
         summary = summarize(rows)
         summary["currency"] = orders.currency or settlements.currency
+        summary["settlement_records"] = {
+            "input": settlements.input_rows,
+            "included": settlements.included_rows,
+            "ignored_duplicates": settlements.ignored_duplicate_transactions,
+            "transaction_column": args.settlement_transaction_column,
+            "duplicate_policy": args.duplicate_transactions
+            if args.settlement_transaction_column
+            else None,
+        }
         with atomic_text(args.output) as stream:
             write_report(rows, stream, spreadsheet_text_ids=args.spreadsheet_text_ids)
         if args.summary:
