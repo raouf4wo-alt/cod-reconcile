@@ -27,7 +27,11 @@ def _checked(values):
             raise ValueError("order IDs must be non-empty strings")
         if not isinstance(value, Decimal) or not value.is_finite() or value < ZERO:
             raise ValueError(f"{key}: amounts must be finite non-negative Decimal values")
-        amount(format(value, "f"))
+        # A total can exceed the per-transaction CSV limit. Keep sufficient
+        # headroom for aggregated payments, while bounding precision before
+        # formatting to avoid expanding a hostile Decimal exponent.
+        if value.adjusted() >= 58 or value.as_tuple().exponent < -6:
+            raise ValueError(f"{key}: amount exceeds the supported total precision")
 
 
 def read_amounts(
@@ -47,7 +51,7 @@ def read_amounts(
         raise ValueError("ID and amount columns must differ")
     result = {}
     with localcontext() as ctx:
-        ctx.prec = 64
+        ctx.prec = 128
         for line, row in read_rows(
             path, {id_column, amount_column}, delimiter=delimiter, encoding=encoding
         ):
@@ -74,10 +78,11 @@ def reconcile(orders, settlements, *, tolerance=ZERO):
     _checked(settlements)
     if not isinstance(tolerance, Decimal):
         raise ValueError("tolerance must be a Decimal")
+    _checked({"tolerance": tolerance})
     amount(format(tolerance, "f"))
     rows = []
     with localcontext() as ctx:
-        ctx.prec = 64
+        ctx.prec = 128
         for order_id in sorted(orders.keys() | settlements.keys()):
             expected, received = orders.get(order_id), settlements.get(order_id)
             difference = (received if received is not None else ZERO) - (
@@ -108,7 +113,7 @@ def summarize(rows):
     rows = list(rows)
     counts = Counter(row["status"] for row in rows)
     with localcontext() as ctx:
-        ctx.prec = 64
+        ctx.prec = 128
         expected = sum((r["expected"] for r in rows if r["expected"] is not None), ZERO)
         received = sum((r["received"] for r in rows if r["received"] is not None), ZERO)
         shortages = sum((-r["difference"] for r in rows if r["difference"] < ZERO), ZERO)

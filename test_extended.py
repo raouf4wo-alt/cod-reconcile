@@ -108,6 +108,25 @@ class ExtendedTests(unittest.TestCase):
             self.assertEqual(rows[0]["difference"], Decimal("-.01"))
             self.assertEqual(summarize(rows)["received_total"], "1234567.13")
 
+    def test_aggregation_can_exceed_transaction_precision(self):
+        maximum = "9" * 28
+        path = self.write(f"order_id,x\na,{maximum}\na,1\n")
+        paid = read_amounts(path, "x", aggregate=True)
+        rows = reconcile({"a": Decimal(maximum)}, paid)
+        self.assertEqual(rows[0]["difference"], Decimal(1))
+
+    def test_extreme_api_decimal_exponent_is_rejected_without_formatting(self):
+        for value in [Decimal("1e999999999"), Decimal("1e-999999999")]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                reconcile({"a": value}, {})
+            with self.subTest(tolerance=value), self.assertRaises(ValueError):
+                reconcile({}, {}, tolerance=value)
+
+    def test_summary_does_not_round_large_supported_totals(self):
+        maximum = Decimal("9" * 58 + ".999999")
+        rows = reconcile({"a": maximum, "b": maximum}, {})
+        self.assertEqual(summarize(rows)["expected_total"], "1" + "9" * 58 + ".999998")
+
     def test_cli_aggregation_summary_exit_codes(self):
         orders = self.write("order_id,expected_amount\na,3.30\nb,2\n", "orders.csv")
         settlements = self.write("order_id,received_amount\na,1.10\na,2.20\n", "paid.csv")

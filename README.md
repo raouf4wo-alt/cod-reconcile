@@ -86,8 +86,12 @@ print(report["shortage_total"])
 `read_amounts` keeps its original strict-uniqueness default; opt in to aggregation
 explicitly in library calls. `reconcile` accepts mappings of string IDs to
 non-negative `Decimal` values and returns sorted dictionaries. Arithmetic uses
-an internal 64-digit context, independent of the caller's decimal precision.
+an internal 128-digit context, independent of the caller's decimal precision.
 Memory usage is proportional to unique IDs; this is not an external-sort engine.
+
+Aggregated/library totals allow up to 58 integer digits and six fractional
+digits; CSV transaction amounts retain the 28-integer-digit bound. Values with
+extreme exponents are rejected before conversion to plain decimal text.
 
 ## Development
 
