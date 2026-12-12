@@ -108,6 +108,29 @@ Aggregated/library totals allow up to 58 integer digits and six fractional
 digits; CSV transaction amounts retain the 28-integer-digit bound. Values with
 extreme exponents are rejected before conversion to plain decimal text.
 
+## Ecosystem integration
+
+Use [courier-adapters](https://github.com/raouf4wo-alt/courier-adapters) to
+standardize exports, [cod-data-validator](https://github.com/raouf4wo-alt/cod-data-validator)
+to check order data, [cod-analytics](https://github.com/raouf4wo-alt/cod-analytics)
+for delivery/settlement metrics, and [csv-anonymizer](https://github.com/raouf4wo-alt/csv-anonymizer)
+to minimize fields before sharing reviewed datasets. These tools are independent
+local packages; no real-courier compatibility or adoption is implied.
+
+Install the companion packages from their verified source commits, then run a
+reproducible synthetic integration benchmark:
+
+```sh
+python -m pip install . "git+https://github.com/raouf4wo-alt/cod-data-validator.git@e200cdab8b4565ea1bb2bc51ec11e23e79a0059d" "git+https://github.com/raouf4wo-alt/csv-anonymizer.git@b01a3242457f217a87db4f163572871cef6bce04" "git+https://github.com/raouf4wo-alt/cod-analytics.git@8da492df5f22558c942377d0eeff601894cd2d5b" "git+https://github.com/raouf4wo-alt/courier-adapters.git@7c82b1c1c5a3a4bb13cdf384cb179f1ef3025479"
+python examples/benchmark_ecosystem.py --rows 100000 --work-dir scratch-integration --report benchmark.json
+```
+
+The work directory must be empty. The script creates fictional orders and
+partial settlement transactions, then checks validation, grouping, financial
+invariants and the structure of pseudonymized output. It reports actual local
+timings with their limitations. CI runs it on Linux and retains the JSON result.
+It uses a fresh ephemeral HMAC key, which is never saved.
+
 ## Development
 
 ```sh
