@@ -1,13 +1,13 @@
 """Command line interface for single-currency cash-on-delivery reconciliation."""
 
 import argparse
-import csv
 import json
 import sys
 from pathlib import Path
 
 from .core import amount, read_export, reconcile, summarize
 from .io import atomic_text, protect_outputs
+from .reports import write_report
 
 
 def main(argv=None):
@@ -34,6 +34,11 @@ def main(argv=None):
         "--strict-settlements", action="store_true", help="Reject repeated settlement IDs"
     )
     parser.add_argument("--fail-on-discrepancy", action="store_true")
+    parser.add_argument(
+        "--spreadsheet-text-ids",
+        action="store_true",
+        help="Prefix all output IDs with a tab and quote cells for spreadsheet viewing",
+    )
     args = parser.parse_args(argv)
     try:
         protect_outputs(
@@ -66,10 +71,7 @@ def main(argv=None):
         summary = summarize(rows)
         summary["currency"] = orders.currency or settlements.currency
         with atomic_text(args.output) as stream:
-            fields = ["order_id", "expected", "received", "difference", "status"]
-            writer = csv.DictWriter(stream, fieldnames=fields)
-            writer.writeheader()
-            writer.writerows(rows)
+            write_report(rows, stream, spreadsheet_text_ids=args.spreadsheet_text_ids)
         if args.summary:
             with atomic_text(args.summary) as stream:
                 json.dump(summary, stream, indent=2)
