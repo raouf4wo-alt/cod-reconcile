@@ -3,12 +3,30 @@
 import re
 from collections import Counter
 from dataclasses import dataclass
-from decimal import Decimal, localcontext
+from decimal import (
+    ROUND_HALF_EVEN,
+    Context,
+    Decimal,
+    DivisionByZero,
+    InvalidOperation,
+    Overflow,
+    localcontext,
+)
 
 from .io import read_rows
 
 ZERO = Decimal("0")
 STATUSES = ("matched", "amount_mismatch", "missing_settlement", "unexpected_settlement")
+_ARITHMETIC_CONTEXT = Context(
+    prec=128,
+    rounding=ROUND_HALF_EVEN,
+    Emin=-999999,
+    Emax=999999,
+    capitals=1,
+    clamp=0,
+    flags=[],
+    traps=[InvalidOperation, DivisionByZero, Overflow],
+)
 
 
 def amount(value, *, decimal_separator="."):
@@ -37,10 +55,13 @@ def _checked(values):
 
 @dataclass(frozen=True)
 class AmountExport:
-    """Parsed amounts with a validated single currency, when supplied."""
+    """Parsed amounts, validated currency and input/included/ignored record counts."""
 
     amounts: dict[str, Decimal]
     currency: str | None
+    input_rows: int = 0
+    included_rows: int = 0
+    ignored_duplicate_transactions: int = 0
 
 
 def read_export(
@@ -54,8 +75,10 @@ def read_export(
     encoding="utf-8-sig",
     currency_column="currency",
     currency=None,
+    transaction_column=None,
+    duplicate_transactions="error",
 ):
-    """Read a single-currency export. Currency columns are checked when present."""
+    """Read amounts and optionally validate payment identities before aggregation."""
     if decimal_separator not in (".", ","):
         raise ValueError("decimal separator must be a dot or comma")
     if id_column == amount_column:
@@ -66,12 +89,22 @@ def read_export(
         not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency)
     ):
         raise ValueError("currency must be a three-letter uppercase code")
-    result = {}
-    with localcontext() as ctx:
-        ctx.prec = 128
-        for line, row in read_rows(
-            path, {id_column, amount_column}, delimiter=delimiter, encoding=encoding
-        ):
+    if duplicate_transactions not in ("error", "ignore-identical"):
+        raise ValueError("duplicate transaction policy must be error or ignore-identical")
+    required = {id_column, amount_column}
+    if transaction_column is not None:
+        if not isinstance(transaction_column, str) or not transaction_column.strip():
+            raise ValueError("transaction column must be a non-empty string")
+        if transaction_column in (id_column, amount_column, currency_column):
+            raise ValueError("transaction, order ID, amount and currency columns must differ")
+        required.add(transaction_column)
+    elif duplicate_transactions != "error":
+        raise ValueError("ignore-identical requires a transaction column")
+    result, transactions = {}, {}
+    input_rows = included_rows = ignored_duplicates = 0
+    with localcontext(_ARITHMETIC_CONTEXT):
+        for line, row in read_rows(path, required, delimiter=delimiter, encoding=encoding):
+            input_rows += 1
             if currency_column in row:
                 code = row[currency_column].strip()
                 if not re.fullmatch(r"[A-Z]{3}", code):
@@ -82,14 +115,34 @@ def read_export(
             order_id = row[id_column].strip()
             if not order_id:
                 raise ValueError(f"{path}:{line}: missing order_id")
-            if not aggregate and order_id in result:
-                raise ValueError(f"{path}:{line}: duplicate order_id {order_id!r}")
             try:
                 parsed = amount(row[amount_column], decimal_separator=decimal_separator)
             except ValueError as exc:
                 raise ValueError(f"{path}:{line}: {exc}") from exc
+            if transaction_column is not None:
+                transaction_id = row[transaction_column].strip()
+                if not transaction_id:
+                    raise ValueError(f"{path}:{line}: missing transaction ID")
+                fingerprint = (order_id, parsed, currency)
+                previous = transactions.get(transaction_id)
+                if previous is not None:
+                    first_line = previous[3]
+                    if previous[:3] != fingerprint:
+                        raise ValueError(
+                            f"{path}:{line}: conflicting transaction ID first seen on line {first_line}"
+                        )
+                    if duplicate_transactions == "error":
+                        raise ValueError(
+                            f"{path}:{line}: duplicate transaction ID first seen on line {first_line}"
+                        )
+                    ignored_duplicates += 1
+                    continue
+                transactions[transaction_id] = (*fingerprint, line)
+            if not aggregate and order_id in result:
+                raise ValueError(f"{path}:{line}: duplicate order_id {order_id!r}")
             result[order_id] = result.get(order_id, ZERO) + parsed
-    return AmountExport(result, currency)
+            included_rows += 1
+    return AmountExport(result, currency, input_rows, included_rows, ignored_duplicates)
 
 
 def read_amounts(path, amount_column, **options):
@@ -114,8 +167,7 @@ def reconcile(orders, settlements, *, tolerance=ZERO):
     _checked({"tolerance": tolerance})
     amount(format(tolerance, "f"))
     rows = []
-    with localcontext() as ctx:
-        ctx.prec = 128
+    with localcontext(_ARITHMETIC_CONTEXT):
         for order_id in sorted(orders.keys() | settlements.keys()):
             expected, received = orders.get(order_id), settlements.get(order_id)
             difference = (received if received is not None else ZERO) - (
@@ -145,8 +197,7 @@ def summarize(rows):
     """Summarize reconciliation rows without offsetting shortages by overpayments."""
     rows = list(rows)
     counts = Counter(row["status"] for row in rows)
-    with localcontext() as ctx:
-        ctx.prec = 128
+    with localcontext(_ARITHMETIC_CONTEXT):
         expected = sum((r["expected"] for r in rows if r["expected"] is not None), ZERO)
         received = sum((r["received"] for r in rows if r["received"] is not None), ZERO)
         shortages = sum((-r["difference"] for r in rows if r["difference"] < ZERO), ZERO)

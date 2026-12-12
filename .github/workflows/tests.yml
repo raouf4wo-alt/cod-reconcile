@@ -49,10 +49,10 @@ jobs:
       - name: Install this checkout and pinned companion sources
         run: >-
           python -m pip install .
-          "git+https://github.com/raouf4wo-alt/cod-data-validator.git@e200cdab8b4565ea1bb2bc51ec11e23e79a0059d"
-          "git+https://github.com/raouf4wo-alt/csv-anonymizer.git@b01a3242457f217a87db4f163572871cef6bce04"
-          "git+https://github.com/raouf4wo-alt/cod-analytics.git@8da492df5f22558c942377d0eeff601894cd2d5b"
-          "git+https://github.com/raouf4wo-alt/courier-adapters.git@7c82b1c1c5a3a4bb13cdf384cb179f1ef3025479"
+          "git+https://github.com/raouf4wo-alt/cod-data-validator.git@70b303dfbac70e2185772d101017e93eb2886de6"
+          "git+https://github.com/raouf4wo-alt/csv-anonymizer.git@3f95fee6759879ff5a7316ec163fe444547331b7"
+          "git+https://github.com/raouf4wo-alt/cod-analytics.git@8ac49cbfa358bc5fcf1fbda424d7d0a378994669"
+          "git+https://github.com/raouf4wo-alt/courier-adapters.git@111715523b6e53c832b9e1240afd9d478810c872"
       - name: Check 100000 synthetic orders and partial settlements
         run: >-
           python examples/benchmark_ecosystem.py --rows 100000

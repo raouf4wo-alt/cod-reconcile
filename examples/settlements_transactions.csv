@@ -1,0 +1,5 @@
+transaction_id,order_id,received_amount,currency
+SYN-T1,SYN-001,60.00,DZD
+SYN-T1,SYN-001,60.0,DZD
+SYN-T2,SYN-001,40.00,DZD
+SYN-T3,SYN-002,75.00,DZD
