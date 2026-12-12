@@ -63,6 +63,15 @@ fractional digits. Thousands separators, scientific notation, NaN and infinity
 are rejected. Use one currency per run. Fees, chargebacks, currency conversion
 and refunds are not inferred; supply comparable expected and received amounts.
 
+If a `currency` column is present, every record must contain one three-letter
+uppercase code and the file must use a single currency. The CLI also rejects
+conflicting currencies between the two exports before writing reports.
+`--order-currency-column` and `--settlement-currency-column` map other headings.
+`--currency DZD` checks explicit values and labels files without a currency
+column. CLI JSON summaries record `currency`, or `null` when unknown. Missing
+metadata cannot prove consistency: if either export omits it, the caller must
+ensure that all amounts are comparable in one currency.
+
 Exit codes: **0** success (including discrepancies), **1** discrepancies with
 `--fail-on-discrepancy`, **2** invalid input, arguments or I/O failure. Duplicate
 headers, missing/extra fields and broken quoting produce errors with file/line
@@ -88,6 +97,12 @@ explicitly in library calls. `reconcile` accepts mappings of string IDs to
 non-negative `Decimal` values and returns sorted dictionaries. Arithmetic uses
 an internal 128-digit context, independent of the caller's decimal precision.
 Memory usage is proportional to unique IDs; this is not an external-sort engine.
+
+`read_export(path, amount_column, **options)` returns an `AmountExport` with
+`.amounts` and `.currency` when metadata is needed. It accepts all `read_amounts`
+options plus `currency_column` (default `currency`) and `currency` (expected code
+or label for a file with no currency column). Direct `reconcile` calls accept
+plain mappings and rely on the caller to enforce a shared currency.
 
 Aggregated/library totals allow up to 58 integer digits and six fractional
 digits; CSV transaction amounts retain the 28-integer-digit bound. Values with

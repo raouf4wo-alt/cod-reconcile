@@ -8,7 +8,7 @@ import unittest
 from decimal import Decimal, localcontext
 from pathlib import Path
 
-from cod_reconcile import main, read_amounts, reconcile, summarize
+from cod_reconcile import main, read_amounts, read_export, reconcile, summarize
 from cod_reconcile.io import atomic_text
 
 
@@ -126,6 +126,53 @@ class ExtendedTests(unittest.TestCase):
         maximum = Decimal("9" * 58 + ".999999")
         rows = reconcile({"a": maximum, "b": maximum}, {})
         self.assertEqual(summarize(rows)["expected_total"], "1" + "9" * 58 + ".999998")
+
+    def test_export_currency_metadata_and_legacy_dictionary(self):
+        path = self.write("order_id,x,currency\n001,2,DZD\n")
+        export = read_export(path, "x")
+        self.assertEqual(export.currency, "DZD")
+        self.assertEqual(export.amounts, {"001": Decimal(2)})
+        self.assertIsInstance(read_amounts(path, "x"), dict)
+        self.assertIsNone(read_export(self.write("order_id,x\n001,2\n"), "x").currency)
+
+    def test_mixed_invalid_and_conflicting_currency_are_rejected(self):
+        for text, options in [
+            ("order_id,x,currency\na,1,DZD\nb,2,EUR\n", {}),
+            ("order_id,x,currency\na,1,\n", {}),
+            ("order_id,x,currency\na,1,dzd\n", {}),
+            ("order_id,x,currency\na,1,DZD\n", {"currency": "EUR"}),
+            ("order_id,x\n", {"currency": "invalid"}),
+        ]:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                read_amounts(self.write(text), "x", **options)
+
+    def test_cli_cross_file_currency_conflict_preserves_report(self):
+        orders = self.write("order_id,expected_amount,currency\na,1,DZD\n", "orders.csv")
+        paid = self.write("order_id,received_amount,currency\na,1,EUR\n", "paid.csv")
+        output = self.write("previous report", "report.csv")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main([str(orders), str(paid), "-o", str(output)]), 2)
+        self.assertEqual(output.read_text(), "previous report")
+
+    def test_cli_currency_defaults_and_custom_columns(self):
+        orders = self.write("order_id,expected_amount,Devise\na,1,DZD\n", "orders.csv")
+        paid = self.write("order_id,received_amount\na,1\n", "paid.csv")
+        output, summary = self.root / "report.csv", self.root / "summary.json"
+        argv = [
+            str(orders),
+            str(paid),
+            "-o",
+            str(output),
+            "--summary",
+            str(summary),
+            "--order-currency-column",
+            "Devise",
+            "--currency",
+            "DZD",
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(argv), 0)
+        self.assertEqual(json.loads(summary.read_text())["currency"], "DZD")
 
     def test_cli_aggregation_summary_exit_codes(self):
         orders = self.write("order_id,expected_amount\na,3.30\nb,2\n", "orders.csv")

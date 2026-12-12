@@ -1,8 +1,8 @@
 """Exact, local reconciliation of single-currency COD exports."""
 
-from .core import read_amounts, reconcile, summarize
+from .core import AmountExport, read_amounts, read_export, reconcile, summarize
 
-__all__ = ["read_amounts", "reconcile", "summarize", "main"]
+__all__ = ["AmountExport", "read_amounts", "read_export", "reconcile", "summarize", "main"]
 __version__ = "0.2.0"
 
 

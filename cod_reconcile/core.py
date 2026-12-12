@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from dataclasses import dataclass
 from decimal import Decimal, localcontext
 
 from .io import read_rows
@@ -34,7 +35,15 @@ def _checked(values):
             raise ValueError(f"{key}: amount exceeds the supported total precision")
 
 
-def read_amounts(
+@dataclass(frozen=True)
+class AmountExport:
+    """Parsed amounts with a validated single currency, when supplied."""
+
+    amounts: dict[str, Decimal]
+    currency: str | None
+
+
+def read_export(
     path,
     amount_column,
     *,
@@ -43,18 +52,33 @@ def read_amounts(
     delimiter=",",
     decimal_separator=".",
     encoding="utf-8-sig",
+    currency_column="currency",
+    currency=None,
 ):
-    """Read amounts by ID. Aggregation is opt-in; orders normally stay unique."""
+    """Read a single-currency export. Currency columns are checked when present."""
     if decimal_separator not in (".", ","):
         raise ValueError("decimal separator must be a dot or comma")
     if id_column == amount_column:
         raise ValueError("ID and amount columns must differ")
+    if currency_column in (id_column, amount_column):
+        raise ValueError("currency, ID and amount columns must differ")
+    if currency is not None and (
+        not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency)
+    ):
+        raise ValueError("currency must be a three-letter uppercase code")
     result = {}
     with localcontext() as ctx:
         ctx.prec = 128
         for line, row in read_rows(
             path, {id_column, amount_column}, delimiter=delimiter, encoding=encoding
         ):
+            if currency_column in row:
+                code = row[currency_column].strip()
+                if not re.fullmatch(r"[A-Z]{3}", code):
+                    raise ValueError(f"{path}:{line}: invalid currency code")
+                if currency is not None and code != currency:
+                    raise ValueError(f"{path}:{line}: mixed or conflicting currencies")
+                currency = code
             order_id = row[id_column].strip()
             if not order_id:
                 raise ValueError(f"{path}:{line}: missing order_id")
@@ -65,7 +89,16 @@ def read_amounts(
             except ValueError as exc:
                 raise ValueError(f"{path}:{line}: {exc}") from exc
             result[order_id] = result.get(order_id, ZERO) + parsed
-    return result
+    return AmountExport(result, currency)
+
+
+def read_amounts(path, amount_column, **options):
+    """Read amounts by ID; preserve the original dictionary-returning API.
+
+    Keyword options are those of read_export, including explicit aggregation,
+    column mappings, CSV conventions and optional currency validation.
+    """
+    return read_export(path, amount_column, **options).amounts
 
 
 def reconcile(orders, settlements, *, tolerance=ZERO):

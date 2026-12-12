@@ -5,11 +5,12 @@
 - Independent CSV ID/amount mappings, delimiters, encodings and decimal separator.
 - Partial settlement aggregation and optional strict uniqueness.
 - Exact amounts, match tolerance, detailed CSV and JSON financial summaries.
+- Reject mixed/conflicting declared currencies before writing a report.
 - Installable package, CLI, automated tests and distribution checks.
 
 ## Next
 
-- Currency-aware records and rejection of mixed-currency groups.
+- Reconcile separate currency groups in one run without currency conversion.
 - Explicit fee, refund and reversal transaction types with ledger invariants.
 - Streaming merge reconciliation for files exceeding available memory.
 - Versioned mapping configuration shared with courier-adapters.
