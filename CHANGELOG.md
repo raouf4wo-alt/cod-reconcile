@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Check financial totals and matching decisions against integer micro-unit
+  oracles across deterministic varied exports, shuffled partial payments and
+  repeated transactions. Verify that a late conflicting payment preserves both
+  existing CLI reports.
+
 ## 0.3.0 preview
 
 - Isolate financial arithmetic from caller Decimal exponent limits and traps,

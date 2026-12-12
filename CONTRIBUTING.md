@@ -18,6 +18,12 @@ separate from CSV and CLI concerns. Avoid floats for money, ambiguous locale
 guessing and silent record loss. Explain backward compatibility and any changed
 financial definitions in your pull request. Maintain Python 3.10 compatibility.
 
+`test_financial_invariants.py` checks varied deterministic synthetic exports
+against an independent integer micro-unit oracle. It covers presence, tolerance,
+exposure totals, shuffled partial payments and replayed transaction IDs. Keep
+oracle calculations independent of production Decimal arithmetic; preserve
+fixed seeds so a failure can be reproduced without additional dependencies.
+
 AI-assisted contributions are welcome when the author reviews and understands
 the result, verifies every claim and runs relevant checks. Disclose substantial
 AI assistance in the PR. Contributors remain responsible for correctness,
